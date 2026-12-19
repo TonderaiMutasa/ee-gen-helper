@@ -107,7 +107,7 @@ jobs:
         run: |
           curl -fsSL -o fet.tar.xz "https://lalescu.ro/liviu/fet/download/fet-${FET_VERSION}.tar.xz"
           tar xf fet.tar.xz && cd fet-${FET_VERSION}
-          QARGS='CONFIG+=release QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64" QMAKE_MACOSX_DEPLOYMENT_TARGET=13.0'
+          QARGS="CONFIG+=release QMAKE_APPLE_DEVICE_ARCHS='x86_64 arm64' QMAKE_MACOSX_DEPLOYMENT_TARGET=13.0 QMAKE_CXXFLAGS+='-include $GITHUB_WORKSPACE/packaging/macos/qt-yield-fix.h'"
           if [ -f src/src-cl.pro ]; then (cd src && eval qmake src-cl.pro $QARGS && make -j3); else eval qmake fet.pro $QARGS && make -j3; fi
           CL=$(find . -type f -name fet-cl -perm -u+x | head -1); [ -n "$CL" ] || { echo "fet-cl was not built"; exit 1; }
           lipo -info "$CL"; mkdir -p ../build && cp "$CL" ../build/fet-cl
