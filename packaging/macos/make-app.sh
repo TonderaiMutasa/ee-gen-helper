@@ -12,7 +12,7 @@ cp "$FETCL" "$APP/Contents/MacOS/fet-cl"
 cp "$ROOT/build/NOTICE.txt" "$ROOT/build/FET-COPYING.txt" "$APP/Contents/Resources/"
 chmod 755 "$APP/Contents/MacOS/"*
 # Copy the Qt libraries fet-cl needs into the app and point fet-cl at them.
-macdeployqt "$APP" -executable="$APP/Contents/MacOS/fet-cl" -always-overwrite
+macdeployqt "$APP" -executable="$APP/Contents/MacOS/fet-cl" -always-overwrite -no-strip
 # Sign: Developer ID when the secrets are there (stage C4), otherwise ad hoc (needed to run at all on Apple chips).
 IDENT="${MAC_SIGN_IDENTITY:--}"
 codesign --force --deep --options runtime --timestamp=none -s "$IDENT" "$APP"

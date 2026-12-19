@@ -151,5 +151,6 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-          gh release create "${GITHUB_REF_NAME}" * -R "${GITHUB_REPOSITORY}" --title "EE Generation Helper ${GITHUB_REF_NAME}" \
+          PRE=""; case "${GITHUB_REF_NAME}" in *-*) PRE="--prerelease";; esac   # v1.0.0-test: a test release, never "latest"
+          gh release create "${GITHUB_REF_NAME}" * -R "${GITHUB_REPOSITORY}" $PRE --title "EE Generation Helper ${GITHUB_REF_NAME}" \
             --notes "Windows: run the Setup file. Mac: open the .dmg and drag the app to Applications, then open it from there. Includes FET ${FET_VERSION} (GNU AGPL v3; its exact source is attached)."
