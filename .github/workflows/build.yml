@@ -12,7 +12,7 @@ on:
 env:
   FET_VERSION: "7.14.0"        # the one FET version every school runs; change it deliberately and test first
   FET_WIN_SHA256: "00ab948258d23d15634be48a2ed3573cf5f9ab9a3c29a0b7f97970473801060b"  # fet-7.14.0.exe as first downloaded 19 Dec 2026
-  QT_SERIES: "6"               # Qt for building fet-cl on Mac: the newest open-source Qt 6 release (6.8.3 fails with the current Xcode)
+  QT_SERIES: "6.10"            # Qt for building fet-cl on Mac: newest 6.10 (universal: Apple chips and Intel). 6.8.3 fails with the current Xcode; 6.13 has no Intel part
   GO_VERSION: "1.22.x"
 
 jobs:
