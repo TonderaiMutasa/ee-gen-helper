@@ -48,10 +48,10 @@ Tag a version to publish a release with fixed file names, which the website link
 git tag v1.0.0 && git push origin v1.0.0
 ```
 Release files: `EE-Generation-Helper-Windows-Setup.exe`, `EE-Generation-Helper-Mac.dmg` (one app for Apple chips and
-Intel, macOS 12 and later), `fet-7.14.0.tar.xz` (FET's exact source, required by its licence), `SHA256SUMS.txt`.
+Intel, macOS 13 and later), `fet-7.14.0.tar.xz` (FET's exact source, required by its licence), `SHA256SUMS.txt`.
 
 FET version: `FET_VERSION` in the workflow (now 7.14.0). Windows uses FET's own Windows build; Mac builds `fet-cl` from
-FET's source with official Qt (`QT_VERSION`). Every school gets the same FET. Change it on purpose and test first.
+FET's source with official Qt (the newest Qt 6, printed in the build log). Every school gets the same FET. Change it on purpose and test first.
 
 ## Signing (later, ongoing cost)
 Without signing, Windows shows "Windows protected your PC" (More info › Run anyway) and macOS refuses to open the app

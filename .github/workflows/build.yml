@@ -12,7 +12,7 @@ on:
 env:
   FET_VERSION: "7.14.0"        # the one FET version every school runs; change it deliberately and test first
   FET_WIN_SHA256: "00ab948258d23d15634be48a2ed3573cf5f9ab9a3c29a0b7f97970473801060b"  # fet-7.14.0.exe as first downloaded 19 Dec 2026
-  QT_VERSION: "6.8.3"          # Qt for building fet-cl on Mac (official Qt: universal, macOS 12 and later)
+  QT_SERIES: "6"               # Qt for building fet-cl on Mac: the newest open-source Qt 6 release (6.8.3 fails with the current Xcode)
   GO_VERSION: "1.22.x"
 
 jobs:
@@ -99,13 +99,15 @@ jobs:
       - name: Qt (official, universal)
         run: |
           pip3 install --break-system-packages aqtinstall
+          QT_VERSION=$(aqt list-qt mac desktop --spec "${QT_SERIES}" --latest-version); echo "Qt ${QT_VERSION}"
           aqt install-qt mac desktop ${QT_VERSION} clang_64 -O "$HOME/Qt"
           echo "$HOME/Qt/${QT_VERSION}/macos/bin" >> $GITHUB_PATH
-      - name: Build fet-cl from FET's source (Apple chips and Intel, macOS 12 and later)
+          echo "QT_VERSION=${QT_VERSION}" >> $GITHUB_ENV
+      - name: Build fet-cl from FET's source (Apple chips and Intel, macOS 13 and later)
         run: |
           curl -fsSL -o fet.tar.xz "https://lalescu.ro/liviu/fet/download/fet-${FET_VERSION}.tar.xz"
           tar xf fet.tar.xz && cd fet-${FET_VERSION}
-          QARGS='CONFIG+=release QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64" QMAKE_MACOSX_DEPLOYMENT_TARGET=12.0'
+          QARGS='CONFIG+=release QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64" QMAKE_MACOSX_DEPLOYMENT_TARGET=13.0'
           if [ -f src/src-cl.pro ]; then (cd src && eval qmake src-cl.pro $QARGS && make -j3); else eval qmake fet.pro $QARGS && make -j3; fi
           CL=$(find . -type f -name fet-cl -perm -u+x | head -1); [ -n "$CL" ] || { echo "fet-cl was not built"; exit 1; }
           lipo -info "$CL"; mkdir -p ../build && cp "$CL" ../build/fet-cl
