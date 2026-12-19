@@ -137,9 +137,13 @@ func (c *client) next() (*job, int, error) {
 	err := c.call("job.next", nil, &r)
 	return r.Job, r.PollSeconds, err
 }
-func (c *client) beat(id int, progress string) (bool, error) {
+func (c *client) beat(id int, progress string, placed int) (bool, error) {
 	var r struct{ Cancel bool }
-	err := c.call("job.beat", map[string]any{"jobId": id, "progress": progress}, &r)
+	d := map[string]any{"jobId": id, "progress": progress}
+	if placed >= 0 {
+		d["placed"] = placed
+	}
+	err := c.call("job.beat", d, &r)
 	return r.Cancel, err
 }
 func (c *client) fail(id int, kind, message, log string) error {

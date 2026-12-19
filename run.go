@@ -116,8 +116,8 @@ func doJob(cl *client, j *job, fet string) {
 		return
 	}
 	start := time.Now()
-	beat := func() bool {
-		cancel, err := cl.beat(j.ID, fmt.Sprintf("FET running for %d minutes", int(time.Since(start).Minutes())))
+	beat := func(placed int) bool {
+		cancel, err := cl.beat(j.ID, fmt.Sprintf("FET running for %d minutes", int(time.Since(start).Minutes())), placed)
 		if err != nil {
 			logf("beat: %v", err)
 			var se *siteError
@@ -147,9 +147,47 @@ func doJob(cl *client, j *job, fet string) {
 	}
 }
 
-// runFET runs fet-cl and calls beat() every 30 seconds; beat returning true stops FET.
+// How often the helper tells the website how many lessons FET has placed (only when the number has changed), and
+// how often it tells it anyway that it is still working.
+const progressEvery = 5 * time.Second
+const beatEvery = 30 * time.Second
+
+// placedRe reads FET's running log (logs/max_placed_activities.txt), which gains a line each time FET reaches a new
+// best: "At time 0 h 0 m 6 s, FET reached 657 activities placed".
+var placedRe = regexp.MustCompile(`reached (\d+) activities placed`)
+
+// placedSoFar returns the highest number of lessons FET has placed so far (-1 if not known yet).
+func placedSoFar(outdir string) int {
+	f, err := os.Open(filepath.Join(outdir, "logs", "max_placed_activities.txt"))
+	if err != nil {
+		return -1
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return -1
+	}
+	from := st.Size() - 4096
+	if from < 0 {
+		from = 0
+	}
+	buf := make([]byte, st.Size()-from)
+	if _, err := f.ReadAt(buf, from); err != nil && len(buf) == 0 {
+		return -1
+	}
+	m := placedRe.FindAllSubmatch(buf, -1)
+	if len(m) == 0 {
+		return -1
+	}
+	n := 0
+	fmt.Sscan(string(m[len(m)-1][1]), &n)
+	return n
+}
+
+// runFET runs fet-cl. Every few seconds it reports the lessons placed so far through beat (when the number changed,
+// and at least every 30 seconds); beat returning true stops FET.
 // Returns the outcome (done, stopped, timeout, impossible, error), FET's log, and the finished .fet.
-func runFET(fet, src, outdir string, limit int, beat func() bool) (string, string, string) {
+func runFET(fet, src, outdir string, limit int, beat func(placed int) bool) (string, string, string) {
 	if err := os.MkdirAll(outdir, 0o700); err != nil {
 		return "error", err.Error(), ""
 	}
@@ -173,8 +211,9 @@ func runFET(fet, src, outdir string, limit int, beat func() bool) (string, strin
 	}
 	waited := make(chan error, 1)
 	go func() { waited <- cmd.Wait() }()
-	tick := time.NewTicker(30 * time.Second)
+	tick := time.NewTicker(progressEvery)
 	defer tick.Stop()
+	lastSent, lastBeat := -1, time.Now()
 	hard := time.After(time.Duration(limit+180) * time.Second) // FET stops itself at the limit; this is a safety net
 	stopped, overtime := false, false
 loop:
@@ -183,9 +222,13 @@ loop:
 		case <-waited:
 			break loop
 		case <-tick.C:
-			if beat() {
-				stopped = true
-				_ = cmd.Process.Kill()
+			n := placedSoFar(outdir)
+			if n != lastSent || time.Since(lastBeat) >= beatEvery {
+				lastSent, lastBeat = n, time.Now()
+				if beat(n) {
+					stopped = true
+					_ = cmd.Process.Kill()
+				}
 			}
 		case <-hard:
 			overtime = true
