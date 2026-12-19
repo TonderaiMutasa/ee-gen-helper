@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>EE Generation Helper</string>
+  <key>CFBundleDisplayName</key><string>EE Generation Helper</string>
+  <key>CFBundleIdentifier</key><string>org.enduringeducation.genhelper</string>
+  <key>CFBundleExecutable</key><string>ee-gen-helper</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+  <key>CFBundleVersion</key><string>__VERSION__</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Enduring Education. Includes FET __FET__ (GNU AGPL v3) and Qt (GNU LGPL v3).</string>
+</dict>
+</plist>

@@ -1,0 +1,152 @@
+# Builds the EE Generation Helper for Windows and Mac, with FET's command-line program inside.
+# Every push: test builds (download them from the run's Artifacts). A tag such as v1.0.0: a GitHub Release with
+# the Windows installer, the Mac disk image, FET's exact source (required by FET's licence) and SHA-256 sums.
+# Signing (stages C3/C4) switches on by itself when the secrets listed in README.md are added.
+name: Build helper
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  FET_VERSION: "7.14.0"        # the one FET version every school runs; change it deliberately and test first
+  QT_VERSION: "6.8.3"          # Qt for building fet-cl on Mac (official Qt: universal, macOS 12 and later)
+  GO_VERSION: "1.22.x"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "${{ env.GO_VERSION }}" }
+      - name: Vet for every system
+        run: |
+          for t in linux/amd64 windows/amd64 darwin/arm64 darwin/amd64; do GOOS=${t%/*} GOARCH=${t#*/} go vet ./...; done
+      - name: FET's source (published with each release, as FET's licence requires)
+        run: curl -fsSL -o fet-${FET_VERSION}.tar.xz "https://lalescu.ro/liviu/fet/download/fet-${FET_VERSION}.tar.xz"
+      - uses: actions/upload-artifact@v4
+        with: { name: fet-source, path: "fet-*.tar.xz" }
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    env: { WIN_CERT: "${{ secrets.WIN_CERT_PFX_BASE64 }}", WIN_CERT_PASSWORD: "${{ secrets.WIN_CERT_PASSWORD }}" }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version: "${{ env.GO_VERSION }}" }
+      - name: Version
+        run: echo "VER=$(git describe --tags --always | sed 's/^v//')" >> $GITHUB_ENV
+      - name: Get FET for Windows (official 64-bit build, Windows 10 and later)
+        run: |
+          curl -fsSL -o fet-win.exe "https://lalescu.ro/liviu/fet/download/fet-${FET_VERSION}.exe"
+          sha256sum fet-win.exe
+          if [ -n "${{ vars.FET_WIN_SHA256 }}" ]; then echo "${{ vars.FET_WIN_SHA256 }}  fet-win.exe" | sha256sum -c -; fi
+          mkdir fetx
+          7z x fet-win.exe -ofetx -y > /dev/null || { choco install innoextract -y --no-progress && innoextract -d fetx fet-win.exe; }
+          CL=$(find fetx -iname fet-cl.exe | head -1)
+          if [ -z "$CL" ]; then echo "fet-cl.exe not found in FET's Windows package"; find fetx | head -50; exit 1; fi
+          mkdir -p build && cp -r "$(dirname "$CL")" build/fet
+          LIC=$(find fetx -maxdepth 3 \( -iname 'COPYING*' -o -iname 'LICENSE*' \) | head -1)
+          if [ -n "$LIC" ]; then cp "$LIC" build/FET-COPYING.txt; else curl -fsSL -o build/FET-COPYING.txt https://www.gnu.org/licenses/agpl-3.0.txt; fi
+          ./build/fet/fet-cl.exe --version || true
+      - name: Test the Windows parts (Credential Manager, keep awake)
+        run: go test -run Windows -v .
+      - name: Build the helper
+        run: |
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui -s -w -X main.version=${VER}" -o build/ee-gen-helper.exe .
+          sed -e "s/__VERSION__/${VER}/g" -e "s/__FET__/${FET_VERSION}/g" -e "s#__REPO__#${GITHUB_REPOSITORY}#g" packaging/NOTICE.txt > build/NOTICE.txt
+      - name: Sign the helper (when a Windows certificate is set up)
+        if: ${{ env.WIN_CERT != '' }}
+        run: |
+          echo "$WIN_CERT" | base64 -d > cert.pfx
+          SIGNTOOL=$(find "/c/Program Files (x86)/Windows Kits/10/bin" -name signtool.exe | grep x64 | tail -1)
+          "$SIGNTOOL" sign //f cert.pfx //p "$WIN_CERT_PASSWORD" //fd sha256 //tr http://timestamp.digicert.com //td sha256 build/ee-gen-helper.exe
+      - name: Make the installer
+        run: |
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$ISCC" ] || { choco install innosetup -y --no-progress; }
+          "$ISCC" //DAppVersion=${VER} //DFetVersion=${FET_VERSION} packaging/windows/installer.iss
+      - name: Sign the installer (when a Windows certificate is set up)
+        if: ${{ env.WIN_CERT != '' }}
+        run: |
+          SIGNTOOL=$(find "/c/Program Files (x86)/Windows Kits/10/bin" -name signtool.exe | grep x64 | tail -1)
+          "$SIGNTOOL" sign //f cert.pfx //p "$WIN_CERT_PASSWORD" //fd sha256 //tr http://timestamp.digicert.com //td sha256 dist/*.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/*.exe }
+
+  mac:
+    needs: test
+    runs-on: macos-14
+    env:
+      MAC_CERT: "${{ secrets.MAC_CERT_P12_BASE64 }}"
+      MAC_CERT_PASSWORD: "${{ secrets.MAC_CERT_PASSWORD }}"
+      APPLE_ID: "${{ secrets.APPLE_ID }}"
+      APPLE_TEAM_ID: "${{ secrets.APPLE_TEAM_ID }}"
+      APPLE_APP_PASSWORD: "${{ secrets.APPLE_APP_PASSWORD }}"
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version: "${{ env.GO_VERSION }}" }
+      - name: Version
+        run: echo "VER=$(git describe --tags --always | sed 's/^v//')" >> $GITHUB_ENV
+      - name: Qt (official, universal)
+        run: |
+          pip3 install --break-system-packages aqtinstall
+          aqt install-qt mac desktop ${QT_VERSION} clang_64 -O "$HOME/Qt"
+          echo "$HOME/Qt/${QT_VERSION}/macos/bin" >> $GITHUB_PATH
+      - name: Build fet-cl from FET's source (Apple chips and Intel, macOS 12 and later)
+        run: |
+          curl -fsSL -o fet.tar.xz "https://lalescu.ro/liviu/fet/download/fet-${FET_VERSION}.tar.xz"
+          tar xf fet.tar.xz && cd fet-${FET_VERSION}
+          QARGS='CONFIG+=release QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64" QMAKE_MACOSX_DEPLOYMENT_TARGET=12.0'
+          if [ -f src/src-cl.pro ]; then (cd src && eval qmake src-cl.pro $QARGS && make -j3); else eval qmake fet.pro $QARGS && make -j3; fi
+          CL=$(find . -type f -name fet-cl -perm -u+x | head -1); [ -n "$CL" ] || { echo "fet-cl was not built"; exit 1; }
+          lipo -info "$CL"; mkdir -p ../build && cp "$CL" ../build/fet-cl
+          LIC=$(ls COPYING* LICENSE* 2>/dev/null | head -1)
+          if [ -n "$LIC" ]; then cp "$LIC" ../build/FET-COPYING.txt; else curl -fsSL -o ../build/FET-COPYING.txt https://www.gnu.org/licenses/agpl-3.0.txt; fi
+      - name: Test the Mac parts (Keychain, keep awake)
+        run: go test -run Mac -v .
+      - name: Build the helper (universal)
+        run: |
+          for a in arm64 amd64; do GOOS=darwin GOARCH=$a CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VER}" -o build/helper-$a .; done
+          lipo -create -output build/ee-gen-helper build/helper-arm64 build/helper-amd64
+          sed -e "s/__VERSION__/${VER}/g" -e "s/__FET__/${FET_VERSION}/g" -e "s#__REPO__#${GITHUB_REPOSITORY}#g" packaging/NOTICE.txt > build/NOTICE.txt
+      - name: Developer ID certificate (when set up)
+        if: ${{ env.MAC_CERT != '' }}
+        run: |
+          echo "$MAC_CERT" | base64 -d > cert.p12
+          security create-keychain -p ci build.keychain && security default-keychain -s build.keychain && security unlock-keychain -p ci build.keychain
+          security import cert.p12 -k build.keychain -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci build.keychain
+          echo "MAC_SIGN_IDENTITY=$(security find-identity -v -p codesigning build.keychain | grep 'Developer ID Application' | head -1 | sed 's/.*"\(.*\)"/\1/')" >> $GITHUB_ENV
+      - name: Make the app and disk image
+        run: packaging/macos/make-app.sh "${VER}" "${FET_VERSION}" build/fet-cl build/ee-gen-helper Universal
+      - name: Notarise (when Apple details are set up)
+        if: ${{ env.APPLE_ID != '' && env.MAC_SIGN_IDENTITY != '' }}
+        run: |
+          codesign -s "$MAC_SIGN_IDENTITY" --timestamp dist/*.dmg
+          xcrun notarytool submit dist/*.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple dist/*.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: dist/*.dmg }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Publish the release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+          gh release create "${GITHUB_REF_NAME}" * -R "${GITHUB_REPOSITORY}" --title "EE Generation Helper ${GITHUB_REF_NAME}" \
+            --notes "Windows: run the Setup file. Mac: open the .dmg and drag the app to Applications, then open it from there. Includes FET ${FET_VERSION} (GNU AGPL v3; its exact source is attached)."

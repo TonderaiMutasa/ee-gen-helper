@@ -1,0 +1,22 @@
+EE Generation Helper __VERSION__
+Enduring Education (https://enduringeducation.org)
+
+What it does
+This program connects this computer to a school on enduringeducation.org. When someone at the school presses
+Generate on the website, the program downloads that timetable file, runs FET on it here, and sends the finished
+timetable back. It asks the website for work every 30 seconds while you are signed in. The website never connects
+to this computer, and the program never runs anything the website sends: only FET, with fixed options.
+To stop it: open EE Generation Helper and choose Disconnect, or uninstall it.
+
+FET __FET__ (included, unchanged)
+FET is free timetabling software by Liviu Lalescu and Volker Dirr, https://lalescu.ro/liviu/fet/
+It is licensed under the GNU Affero General Public License version 3 (see FET-COPYING.txt).
+The exact source code of the FET version included here is published with each helper release:
+https://github.com/__REPO__/releases (file fet-__FET__.tar.xz), and at https://lalescu.ro/liviu/fet/download.html
+
+Qt (included as libraries used by FET)
+Qt is by The Qt Company and others, licensed under the GNU Lesser General Public License version 3.
+Source: https://download.qt.io/archive/qt/ . On Windows the Qt files are those in FET's own Windows package.
+
+The helper program itself
+Copyright (c) 2026 Enduring Education. Its source code is at https://github.com/__REPO__

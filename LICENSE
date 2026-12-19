@@ -1,0 +1,9 @@
+EE Generation Helper
+Copyright (c) 2026 Enduring Education. All rights reserved.
+
+The helper's own source code (the .go files, packaging and workflow in this repository) belongs to Enduring Education.
+
+The releases also contain FET (https://lalescu.ro/liviu/fet/), unchanged, which is free software by Liviu Lalescu and
+Volker Dirr under the GNU Affero General Public License version 3, and Qt libraries under the GNU Lesser General Public
+License version 3. Those licences apply to those parts. The exact FET source is attached to every release.
+The helper runs FET as a separate program and does not include or link FET's code.
