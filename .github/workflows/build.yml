@@ -11,6 +11,7 @@ on:
 
 env:
   FET_VERSION: "7.14.0"        # the one FET version every school runs; change it deliberately and test first
+  FET_WIN_SHA256: "00ab948258d23d15634be48a2ed3573cf5f9ab9a3c29a0b7f97970473801060b"  # fet-7.14.0.exe as first downloaded 19 Dec 2026
   QT_VERSION: "6.8.3"          # Qt for building fet-cl on Mac (official Qt: universal, macOS 12 and later)
   GO_VERSION: "1.22.x"
 
@@ -45,7 +46,7 @@ jobs:
         run: |
           curl -fsSL -o fet-win.exe "https://lalescu.ro/liviu/fet/download/fet-${FET_VERSION}.exe"
           sha256sum fet-win.exe
-          if [ -n "${{ vars.FET_WIN_SHA256 }}" ]; then echo "${{ vars.FET_WIN_SHA256 }}  fet-win.exe" | sha256sum -c -; fi
+          echo "${FET_WIN_SHA256}  fet-win.exe" | sha256sum -c -
           mkdir fetx
           7z x fet-win.exe -ofetx -y > /dev/null || { choco install innoextract -y --no-progress && innoextract -d fetx fet-win.exe; }
           CL=$(find fetx -iname fet-cl.exe | head -1)
@@ -81,7 +82,7 @@ jobs:
 
   mac:
     needs: test
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       MAC_CERT: "${{ secrets.MAC_CERT_P12_BASE64 }}"
       MAC_CERT_PASSWORD: "${{ secrets.MAC_CERT_PASSWORD }}"
